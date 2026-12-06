@@ -141,6 +141,13 @@ private fun LookSection() {
     SwitchLine("Smooth box lines", null, LookSettings.smoothLines(ctx)) { LookSettings.setBool(ctx, LookSettings.KEY_SMOOTH, it) }
     SwitchLine("Rounded panel", null, LookSettings.roundedPanel(ctx)) { LookSettings.setBool(ctx, LookSettings.KEY_PANEL, it) }
     SwitchLine("Rounded extra keys", null, LookSettings.roundedKeys(ctx)) { LookSettings.setBool(ctx, LookSettings.KEY_KEYS, it) }
+    SliderLine(
+        "Rounded keys vertical padding",
+        LookSettings.keysVerticalPadding(ctx).toFloat(),
+        0f..LookSettings.KEYS_PADDING_MAX.toFloat(),
+        LookSettings.KEYS_PADDING_MAX - 1,
+        { Math.round(it).toString() },
+    ) { LookSettings.setInt(ctx, LookSettings.KEY_KEYS_PADDING, Math.round(it)) }
     SwitchLine("Session tab chips", null, LookSettings.tabChips(ctx)) { LookSettings.setBool(ctx, LookSettings.KEY_TABS, it) }
 }
 

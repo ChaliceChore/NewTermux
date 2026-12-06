@@ -477,8 +477,9 @@ public final class ExtraKeysView extends GridLayout {
                     param.height = 0;
                 }
                 if (mModernStyle) {
-                    int half = mModernGapPx / 2;
-                    param.setMargins(half, half, half, half);
+                    int halfX = mModernGapPx / 2;
+                    int halfY = mModernRowGapPx / 2;
+                    param.setMargins(halfX, halfY, halfX, halfY);
                     applyKeyBackground(button, false);
                 } else {
                     param.setMargins(0, 0, 0, 0);
@@ -499,19 +500,28 @@ public final class ExtraKeysView extends GridLayout {
     private int mModernKeyPressedColor;
     private float mModernRadiusPx;
     private int mModernGapPx;
+    private int mModernRowGapPx;
 
     /**
      * Rounded keys with a gap between them (NewTermux "rounded extra keys"). Call {@link #reload}
      * afterwards to rebuild the buttons.
      */
     public void setModernStyle(boolean enabled, int keyColor, int pressedColor, float radiusPx, int gapPx) {
+        setModernStyle(enabled, keyColor, pressedColor, radiusPx, gapPx, gapPx);
+    }
+
+    /** Like {@link #setModernStyle(boolean, int, int, float, int)}, with its own gap between rows:
+     * {@code gapPx} is the gap beside each key, {@code rowGapPx} the gap above and below. */
+    public void setModernStyle(boolean enabled, int keyColor, int pressedColor, float radiusPx, int gapPx, int rowGapPx) {
         mModernStyle = enabled;
         mModernKeyColor = keyColor;
         mModernKeyPressedColor = pressedColor;
         mModernRadiusPx = radiusPx;
         mModernGapPx = gapPx;
-        int pad = enabled ? gapPx / 2 : 0;
-        setPadding(pad, pad, pad, pad);
+        mModernRowGapPx = rowGapPx;
+        int padX = enabled ? gapPx / 2 : 0;
+        int padY = enabled ? rowGapPx / 2 : 0;
+        setPadding(padX, padY, padX, padY);
     }
 
     public boolean isModernStyle() {

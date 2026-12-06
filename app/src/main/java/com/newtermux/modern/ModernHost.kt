@@ -436,13 +436,14 @@ exec proot-distro login "${'$'}D" -- env IS_SANDBOX=1 /root/.local/bin/claude
     private fun applyKeys() {
         val ctx = activity
         val on = LookSettings.roundedKeys(ctx)
-        val style = "$on/${colors.keyBg}/${colors.keyPressed}"
+        val rowGap = LookSettings.keysRowGapDp(ctx)
+        val style = "$on/${colors.keyBg}/${colors.keyPressed}/$rowGap"
         val vp = activity.terminalToolbarViewPager
         vp?.setBackgroundColor(if (on) colors.bar else 0xFF000000.toInt())
         val ekv = activity.extraKeysView ?: return
         if (style == lastKeysStyle) return
         lastKeysStyle = style
-        ekv.setModernStyle(on, colors.keyBg, colors.keyPressed, dp(9f).toFloat(), dp(5f))
+        ekv.setModernStyle(on, colors.keyBg, colors.keyPressed, dp(9f).toFloat(), dp(5f), dp(rowGap.toFloat()))
         val keys = activity.termuxTerminalExtraKeys ?: return
         ekv.reload(keys.extraKeysInfo, activity.terminalToolbarDefaultHeight)
     }
