@@ -205,8 +205,10 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         if (!mActivity.isVisible()) return;
 
         String text = ShareUtils.getTextStringFromClipboardIfSet(mActivity, true);
-        if (text != null)
+        if (text != null) {
+            mActivity.getTerminalView().resetImeLine();
             mActivity.getTerminalView().mEmulator.paste(text);
+        }
     }
 
     @Override

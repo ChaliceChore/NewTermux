@@ -14,6 +14,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.Selection;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.ActionMode;
@@ -64,6 +65,18 @@ public final class TerminalView extends View {
     private int mTerminalCursorBlinkerRate;
     private boolean mCursorInvisibleIgnoreOnce;
     private boolean mKeyboardSuggestionsEnabled = false;
+    /**
+     * NewTermux: in keyboard suggestions mode the input connection keeps the text typed on the
+     * current line, so the keyboard can replace a word it already typed (for example when a word
+     * is tapped in the suggestion strip). Null when not in that mode.
+     */
+    private BaseInputConnection mImeLineConnection;
+    /** The part of {@link #mImeLineConnection}'s text that has already been sent to the terminal. */
+    private String mImeSentText = "";
+    /** True while the input connection is sending keys and code points to the terminal. */
+    private boolean mImeSyncInProgress;
+    /** Set when input sent during a sync did not land on the line as typed (Ctrl, text expansion). */
+    private boolean mImeLineDiverged;
     public static final int TERMINAL_CURSOR_BLINK_RATE_MIN = 100;
     public static final int TERMINAL_CURSOR_BLINK_RATE_MAX = 2000;
 
@@ -288,6 +301,24 @@ public final class TerminalView extends View {
     }
 
     /**
+     * NewTermux: forget the line typed through the keyboard in suggestions mode, because the
+     * terminal line was changed by other input (Enter, arrow keys, extra keys, paste, another
+     * session), and tell the keyboard its field is now empty so it does not try to edit old text.
+     */
+    public void resetImeLine() {
+        if (mImeLineConnection == null || mImeSyncInProgress) return;
+        Editable content = mImeLineConnection.getEditable();
+        if (content.length() == 0 && mImeSentText.isEmpty()) return;
+        mImeSentText = "";
+        BaseInputConnection.removeComposingSpans(content);
+        content.clear();
+        android.view.inputmethod.InputMethodManager imm =
+            (android.view.inputmethod.InputMethodManager) getContext()
+                .getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.updateSelection(this, 0, 0, -1, -1);
+    }
+
+    /**
      * Sets whether terminal view key logging is enabled or not.
      *
      * @param value The boolean value that defines the state.
@@ -310,6 +341,7 @@ public final class TerminalView extends View {
         mTermSession = session;
         mEmulator = null;
         mCombiningAccent = 0;
+        resetImeLine();
 
         updateSize();
 
@@ -353,12 +385,27 @@ public final class TerminalView extends View {
         // keyboard on Android TV (see https://github.com/termux/termux-app/issues/221).
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN;
 
-        return new BaseInputConnection(this, true) {
+        // NewTermux: in keyboard suggestions mode, keep the typed line in the connection instead of
+        // clearing it after every commit. The keyboard can then edit text it already typed (replace
+        // a word from the suggestion strip, autocorrect, recompose on backspace), and each edit is
+        // sent to the terminal as backspaces plus the new text. See syncLineWithTerminal().
+        final boolean syncLine = outAttrs.inputType == (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        mImeSentText = "";
+
+        BaseInputConnection connection = new BaseInputConnection(this, true) {
+
+            /** Whether the last DEL key down was applied to the typed line (so its key up is dropped too). */
+            private boolean mDelDownConsumed;
 
             @Override
             public boolean finishComposingText() {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) mClient.logInfo(LOG_TAG, "IME: finishComposingText()");
                 super.finishComposingText();
+
+                if (syncLine) {
+                    syncLineWithTerminal();
+                    return true;
+                }
 
                 sendTextToTerminal(getEditable());
                 getEditable().clear();
@@ -374,6 +421,11 @@ public final class TerminalView extends View {
 
                 if (mEmulator == null) return true;
 
+                if (syncLine) {
+                    syncLineWithTerminal();
+                    return true;
+                }
+
                 Editable content = getEditable();
                 sendTextToTerminal(content);
                 content.clear();
@@ -385,10 +437,102 @@ public final class TerminalView extends View {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) {
                     mClient.logInfo(LOG_TAG, "IME: deleteSurroundingText(" + leftLength + ", " + rightLength + ")");
                 }
+                if (syncLine) {
+                    // Delete from the typed line; anything before it is deleted in the terminal directly.
+                    Editable content = getEditable();
+                    int cursor = Selection.getSelectionStart(content);
+                    if (cursor < 0) cursor = content.length();
+                    int beforeLine = Math.max(0, leftLength - cursor);
+                    boolean result = super.deleteSurroundingText(leftLength, rightLength);
+                    syncLineWithTerminal();
+                    for (int i = 0; i < beforeLine; i++) sendDeleteToTerminal();
+                    return result;
+                }
                 // The stock Samsung keyboard with 'Auto check spelling' enabled sends leftLength > 1.
                 KeyEvent deleteKey = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL);
                 for (int i = 0; i < leftLength; i++) sendKeyEvent(deleteKey);
                 return super.deleteSurroundingText(leftLength, rightLength);
+            }
+
+            @Override
+            public boolean endBatchEdit() {
+                boolean result = super.endBatchEdit();
+                // Every edit, including ones without an override here such as replaceText() and
+                // setComposingText(), ends a batch edit, so sync after each.
+                if (syncLine) syncLineWithTerminal();
+                return result;
+            }
+
+            @Override
+            public boolean sendKeyEvent(KeyEvent event) {
+                if (syncLine && event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        Editable content = getEditable();
+                        mDelDownConsumed = content.length() > 0;
+                        if (mDelDownConsumed) {
+                            deleteBeforeCursor(content);
+                            syncLineWithTerminal();
+                            return true;
+                        }
+                    } else if (event.getAction() == KeyEvent.ACTION_UP && mDelDownConsumed) {
+                        mDelDownConsumed = false;
+                        return true;
+                    }
+                }
+                return super.sendKeyEvent(event);
+            }
+
+            /** Delete the selection, or the code point before the cursor, from the typed line. */
+            private void deleteBeforeCursor(Editable content) {
+                int start = Selection.getSelectionStart(content);
+                int end = Selection.getSelectionEnd(content);
+                if (start < 0 || end < 0) start = end = content.length();
+                if (start > end) { int t = start; start = end; end = t; }
+                if (start == end) {
+                    if (start == 0) return;
+                    start = Character.offsetByCodePoints(content, end, -1);
+                }
+                content.delete(start, end);
+            }
+
+            /**
+             * Bring the terminal line in step with the typed line: send a backspace for every code
+             * point that changed since the last sync, then the new text.
+             */
+            void syncLineWithTerminal() {
+                if (mEmulator == null) return;
+                String now = getEditable().toString();
+                String sent = mImeSentText;
+                if (now.equals(sent)) return;
+
+                int common = 0;
+                int max = Math.min(now.length(), sent.length());
+                while (common < max && now.charAt(common) == sent.charAt(common)) common++;
+                if (common > 0 && Character.isHighSurrogate(now.charAt(common - 1))) common--;
+                int deletes = sent.codePointCount(common, sent.length());
+
+                mImeSentText = now;
+                mImeLineDiverged = false;
+                mImeSyncInProgress = true;
+                try {
+                    for (int i = 0; i < deletes; i++) sendDeleteToTerminal();
+                    sendTextToTerminal(now.substring(common));
+                } finally {
+                    mImeSyncInProgress = false;
+                }
+
+                // A new line, or input the terminal did not take as typed text, ends the typed line.
+                if (mImeLineDiverged || now.indexOf('\n') >= 0) resetImeLine();
+            }
+
+            void sendDeleteToTerminal() {
+                boolean wasSyncing = mImeSyncInProgress;
+                mImeSyncInProgress = true;
+                try {
+                    onKeyDown(KeyEvent.KEYCODE_DEL, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+                } finally {
+                    mImeSyncInProgress = wasSyncing;
+                }
             }
 
             void sendTextToTerminal(CharSequence text) {
@@ -448,6 +592,8 @@ public final class TerminalView extends View {
             }
 
         };
+        mImeLineConnection = syncLine ? connection : null;
+        return connection;
     }
 
     @Override
@@ -662,7 +808,10 @@ public final class TerminalView extends View {
                     ClipData.Item clipItem = clipData.getItemAt(0);
                     if (clipItem != null) {
                         CharSequence text = clipItem.coerceToText(getContext());
-                        if (!TextUtils.isEmpty(text)) mEmulator.paste(text.toString());
+                        if (!TextUtils.isEmpty(text)) {
+                            resetImeLine();
+                            mEmulator.paste(text.toString());
+                        }
                     }
                 }
             } else if (mEmulator.isMouseTrackingActive()) { // BUTTON_PRIMARY.
@@ -813,6 +962,8 @@ public final class TerminalView extends View {
         if (isSelectingText()) {
             stopTextSelectionMode();
         }
+        // A key from anywhere but the keyboard line sync changes the line the keyboard typed on.
+        resetImeLine();
 
         if (mClient.onKeyDown(keyCode, event, mTermSession)) {
             invalidate();
@@ -898,7 +1049,17 @@ public final class TerminalView extends View {
         final boolean controlDown = controlDownFromEvent || mClient.readControlKey();
         final boolean altDown = leftAltDownFromEvent || mClient.readAltKey();
 
-        if (mClient.onCodePoint(codePoint, controlDown, mTermSession)) return;
+        // NewTermux: keep the keyboard's typed line in step with the terminal line. Input from
+        // outside the line sync resets it; typed text that will not land as plain text (Ctrl/Alt
+        // combinations, or text the client consumes such as a text expansion) ends it after the sync.
+        // A newline typed through the keyboard arrives here as Ctrl+M and ends the line too.
+        if (!mImeSyncInProgress) resetImeLine();
+        else if (controlDown || altDown) mImeLineDiverged = true;
+
+        if (mClient.onCodePoint(codePoint, controlDown, mTermSession)) {
+            if (mImeSyncInProgress) mImeLineDiverged = true;
+            return;
+        }
 
         if (controlDown) {
             if (codePoint >= 'a' && codePoint <= 'z') {

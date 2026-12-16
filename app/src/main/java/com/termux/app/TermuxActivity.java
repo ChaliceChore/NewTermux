@@ -1656,6 +1656,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     private void applyAutocorrect() {
         if (mPendingCorrection == null || mPendingOriginal == null) return;
+        if (mTerminalView != null) mTerminalView.resetImeLine();
         TerminalSession session = getCurrentSession();
         if (session != null) {
             // Send backspaces to delete the original word and the trailing space
