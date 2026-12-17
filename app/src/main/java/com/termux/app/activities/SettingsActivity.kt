@@ -398,6 +398,7 @@ private fun FeaturesScreen(activity: Activity, onBack: () -> Unit) {
             NtSwitch(context, NewTermuxSettings.KEY_URL_DETECTION_ENABLED, "URL Detection", "Long-press a URL in the terminal to open or copy it")
             NtSwitch(context, NewTermuxSettings.KEY_EXTRA_KEYS_VISIBLE, "Show Extra Keys Toolbar", "Show the ESC, TAB, arrow key row above the keyboard")
             NtSwitch(context, NewTermuxSettings.KEY_EXTRA_KEYS_IN_DRAWER, "Extra Keys in Right Drawer", "Move extra keys to a right-side drawer: swipe left from the right edge to open it")
+            NtSwitch(context, NewTermuxSettings.KEY_DRAWER_EDGE_SWIPE, "Easier Drawer Swipe", "With gesture navigation, a swipe from the middle of the screen edge opens the drawer instead of going back")
 
             CategoryHeader("Toolbar Buttons")
             NtSwitch(context, NewTermuxSettings.KEY_SHOW_AC_BUTTON, "AC Toggle Button", "Show autocorrect on/off button in toolbar")

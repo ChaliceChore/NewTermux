@@ -26,7 +26,6 @@ import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -319,6 +318,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         setTerminalToolbarView(savedInstanceState);
 
+        setDrawerEdgeSwipeAreas();
+
         mScreenExportSaver = registerForActivityResult(
             new ActivityResultContracts.CreateDocument("text/plain"),
             uri -> {
@@ -463,6 +464,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         TermuxCrashUtils.notifyAppCrashFromCrashLogFile(this, LOG_TAG);
 
         mIsOnResumeAfterOnCreate = false;
+        updateDrawerEdgeSwipeAreas();
         applyAccentColor();
         applyFeatureSettings();
         DeckBridge.setActivity(this);
@@ -734,10 +736,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private void setMargins() {
-        RelativeLayout relativeLayout = findViewById(R.id.activity_termux_root_relative_layout);
+        // NewTermux: the terminal margins go on the content inside the drawer layout, not around
+        // it, so the drawer layout reaches the screen edges and catches swipes that start there.
+        View contentRow = findViewById(R.id.nt_content_row);
         int marginHorizontal = mProperties.getTerminalMarginHorizontal();
         int marginVertical = mProperties.getTerminalMarginVertical();
-        ViewUtils.setLayoutMarginsInDp(relativeLayout, marginHorizontal, marginVertical, marginHorizontal, marginVertical);
+        ViewUtils.setLayoutMarginsInDp(contentRow, marginHorizontal, marginVertical, marginHorizontal, marginVertical);
     }
 
 
@@ -771,6 +775,51 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
 
 
+
+    /**
+     * NewTermux: with gesture navigation, turn off the system Back gesture on the middle of the
+     * left edge (and of the right edge when the extra keys are in the right drawer), so a swipe
+     * there opens the drawer. Android allows at most 200 dp of excluded height per edge.
+     * Settings → "Easier drawer swipe" turns it off.
+     */
+    private void setDrawerEdgeSwipeAreas() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return;
+        final DrawerLayout drawer = getDrawer();
+        if (drawer == null) return;
+        drawer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+            updateDrawerEdgeSwipeAreas());
+    }
+
+    private void updateDrawerEdgeSwipeAreas() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return;
+        final DrawerLayout drawer = getDrawer();
+        if (drawer == null) return;
+        // Set the strips on the window's root view, which spans the whole screen, placed by the
+        // drawer layout's position in it.
+        View root = getWindow().getDecorView();
+        java.util.List<android.graphics.Rect> rects = new java.util.ArrayList<>();
+        int width = drawer.getWidth();
+        int height = drawer.getHeight();
+        if (com.newtermux.features.NewTermuxSettings.isDrawerEdgeSwipe(this) && width > 0 && height > 0) {
+            float density = getResources().getDisplayMetrics().density;
+            int stripHeight = Math.min(height, Math.round(200 * density));
+            int leftWidth = Math.round(24 * density);
+            int rightWidth = leftWidth;
+            android.view.WindowInsets insets = drawer.getRootWindowInsets();
+            if (insets != null) {
+                android.graphics.Insets gestures = insets.getSystemGestureInsets();
+                if (gestures.left > 0) leftWidth = gestures.left;
+                if (gestures.right > 0) rightWidth = gestures.right;
+            }
+            int[] at = new int[2];
+            drawer.getLocationInWindow(at);
+            int stripTop = at[1] + (height - stripHeight) / 2;
+            rects.add(new android.graphics.Rect(0, stripTop, at[0] + leftWidth, stripTop + stripHeight));
+            if (mExtraKeysInDrawerModeAtCreation)
+                rects.add(new android.graphics.Rect(at[0] + width - rightWidth, stripTop, root.getWidth(), stripTop + stripHeight));
+        }
+        root.setSystemGestureExclusionRects(rects);
+    }
 
     private void setTerminalToolbarView(Bundle savedInstanceState) {
         mTermuxTerminalExtraKeys = new TermuxTerminalExtraKeys(this, mTerminalView,

@@ -25,6 +25,7 @@ public class NewTermuxSettings {
     public static final String KEY_TEXT_EXPANSION_ENABLED    = "text_expansion_enabled";
     public static final String KEY_EXTRA_KEYS_VISIBLE        = "extra_keys_visible";
     public static final String KEY_EXTRA_KEYS_IN_DRAWER      = "extra_keys_in_drawer";
+    public static final String KEY_DRAWER_EDGE_SWIPE         = "drawer_edge_swipe";
     public static final String KEY_KEEP_ALIVE_BACKGROUND     = "keep_alive_background";
     public static final String KEY_HIDE_STATUS_BAR_LANDSCAPE = "hide_status_bar_landscape";
     public static final String KEY_HIDE_STATUS_BAR_PORTRAIT = "hide_status_bar_portrait";
@@ -105,6 +106,10 @@ public class NewTermuxSettings {
     public static boolean isExtraKeysInDrawer(Context ctx) {
         return prefs(ctx).getBoolean(KEY_EXTRA_KEYS_IN_DRAWER, false);
     }
+    /** Whether the Back gesture is turned off on the middle of the drawer edges. Defaults ON. */
+    public static boolean isDrawerEdgeSwipe(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_DRAWER_EDGE_SWIPE, true);
+    }
     /** Whether the process should hold a foreground wake lock while sessions are alive so it
      *  survives being backgrounded by a fullscreen game. Defaults ON. */
     public static boolean isKeepAliveInBackground(Context ctx) {
@@ -164,6 +169,7 @@ public class NewTermuxSettings {
             case KEY_TEXT_EXPANSION_ENABLED:       return isTextExpansionEnabled(ctx);
             case KEY_EXTRA_KEYS_VISIBLE:           return isExtraKeysVisible(ctx);
             case KEY_EXTRA_KEYS_IN_DRAWER:         return isExtraKeysInDrawer(ctx);
+            case KEY_DRAWER_EDGE_SWIPE:            return isDrawerEdgeSwipe(ctx);
             case KEY_KEEP_ALIVE_BACKGROUND:        return isKeepAliveInBackground(ctx);
             case KEY_HIDE_STATUS_BAR_LANDSCAPE:    return isHideStatusBarLandscape(ctx);
             case KEY_HIDE_STATUS_BAR_PORTRAIT:     return isHideStatusBarPortrait(ctx);
