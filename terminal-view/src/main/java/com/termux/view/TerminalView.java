@@ -303,7 +303,10 @@ public final class TerminalView extends View {
     /**
      * NewTermux: forget the line typed through the keyboard in suggestions mode, because the
      * terminal line was changed by other input (Enter, arrow keys, extra keys, paste, another
-     * session), and tell the keyboard its field is now empty so it does not try to edit old text.
+     * session), and restart the keyboard's input. Telling it only that the cursor moved is not
+     * enough: Gboard keeps its own copy of the old text, then replaces words at stale positions,
+     * deletes a whole swiped word on backspace after the cursor moved, and stops offering
+     * suggestions.
      */
     public void resetImeLine() {
         if (mImeLineConnection == null || mImeSyncInProgress) return;
@@ -315,7 +318,7 @@ public final class TerminalView extends View {
         android.view.inputmethod.InputMethodManager imm =
             (android.view.inputmethod.InputMethodManager) getContext()
                 .getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
-        if (imm != null) imm.updateSelection(this, 0, 0, -1, -1);
+        if (imm != null) imm.restartInput(this);
     }
 
     /**
@@ -397,9 +400,50 @@ public final class TerminalView extends View {
             /** Whether the last DEL key down was applied to the typed line (so its key up is dropped too). */
             private boolean mDelDownConsumed;
 
+            /** Set once Android has closed this connection; it must not send anything after that. */
+            private boolean mClosed;
+
+            /**
+             * Android can create more than one connection at a time, and the keyboard does not always
+             * use the newest one, so the connection the keyboard edits through owns the typed line.
+             */
+            void adopt() {
+                if (!syncLine || mClosed || this == mImeLineConnection) return;
+                mImeLineConnection = this;
+                mImeSentText = getEditable().toString();
+            }
+
+            @Override
+            public boolean beginBatchEdit() {
+                adopt();
+                return super.beginBatchEdit();
+            }
+
+            @Override
+            public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                adopt();
+                return super.setComposingText(text, newCursorPosition);
+            }
+
+            @Override
+            public boolean replaceText(int start, int end, CharSequence text, int newCursorPosition, android.view.inputmethod.TextAttribute textAttribute) {
+                adopt();
+                return super.replaceText(start, end, text, newCursorPosition, textAttribute);
+            }
+
+            @Override
+            public void closeConnection() {
+                // closeConnection() calls finishComposingText(); a closed connection's text was either
+                // sent already or belongs to a line that has ended, so it must not be sent (again).
+                mClosed = true;
+                if (mImeLineConnection == this) mImeLineConnection = null;
+                super.closeConnection();
+            }
+
             @Override
             public boolean finishComposingText() {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) mClient.logInfo(LOG_TAG, "IME: finishComposingText()");
+                adopt();
                 super.finishComposingText();
 
                 if (syncLine) {
@@ -417,6 +461,7 @@ public final class TerminalView extends View {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) {
                     mClient.logInfo(LOG_TAG, "IME: commitText(\"" + text + "\", " + newCursorPosition + ")");
                 }
+                adopt();
                 super.commitText(text, newCursorPosition);
 
                 if (mEmulator == null) return true;
@@ -437,12 +482,13 @@ public final class TerminalView extends View {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) {
                     mClient.logInfo(LOG_TAG, "IME: deleteSurroundingText(" + leftLength + ", " + rightLength + ")");
                 }
+                adopt();
                 if (syncLine) {
                     // Delete from the typed line; anything before it is deleted in the terminal directly.
                     Editable content = getEditable();
                     int cursor = Selection.getSelectionStart(content);
                     if (cursor < 0) cursor = content.length();
-                    int beforeLine = Math.max(0, leftLength - cursor);
+                    int beforeLine = mClosed ? 0 : Math.max(0, leftLength - cursor);
                     boolean result = super.deleteSurroundingText(leftLength, rightLength);
                     syncLineWithTerminal();
                     for (int i = 0; i < beforeLine; i++) sendDeleteToTerminal();
@@ -465,6 +511,7 @@ public final class TerminalView extends View {
 
             @Override
             public boolean sendKeyEvent(KeyEvent event) {
+                adopt();
                 if (syncLine && event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
                         Editable content = getEditable();
@@ -501,6 +548,8 @@ public final class TerminalView extends View {
              */
             void syncLineWithTerminal() {
                 if (mEmulator == null) return;
+                if (mClosed) return;
+                adopt();
                 String now = getEditable().toString();
                 String sent = mImeSentText;
                 if (now.equals(sent)) return;
@@ -730,6 +779,9 @@ public final class TerminalView extends View {
 
     /** Send a single mouse event code to the terminal. */
     void sendMouseEventCode(MotionEvent e, int button, boolean pressed) {
+        // A click can move the cursor in the app (e.g. tapping in a text field), so the keyboard's
+        // typed line no longer matches. Wheel and motion events do not move the cursor.
+        if (pressed && button < TerminalEmulator.MOUSE_LEFT_BUTTON_MOVED) resetImeLine();
         int[] columnAndRow = getColumnAndRow(e, false);
         int x = columnAndRow[0] + 1;
         int y = columnAndRow[1] + 1;
@@ -963,7 +1015,9 @@ public final class TerminalView extends View {
             stopTextSelectionMode();
         }
         // A key from anywhere but the keyboard line sync changes the line the keyboard typed on.
-        resetImeLine();
+        // A modifier on its own (e.g. the keyboard's Shift) changes nothing, and a reset would
+        // restart input and drop the keyboard's Shift state and suggestions.
+        if (!KeyEvent.isModifierKey(keyCode)) resetImeLine();
 
         if (mClient.onKeyDown(keyCode, event, mTermSession)) {
             invalidate();
