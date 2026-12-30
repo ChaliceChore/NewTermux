@@ -22,13 +22,13 @@ public class NewTermuxColorTheme {
     public static final String THEME_KEY_CUSTOM = "custom";
 
     public static final String[] THEME_KEYS = {
-        "default_dark", "oled_black", "dracula", "nord", "monokai",
+        "default_dark", "default_light", "oled_black", "dracula", "nord", "monokai",
         "gruvbox_dark", "one_dark", "catppuccin_mocha", "tokyo_night",
         "solarized_dark", "rgui", "amber", "low_contrast", "paper", "custom"
     };
 
     public static final String[] THEME_NAMES = {
-        "Default Dark", "OLED Black", "Dracula", "Nord", "Monokai",
+        "Default Dark", "Default Light", "OLED Black", "Dracula", "Nord", "Monokai",
         "Gruvbox Dark", "One Dark", "Catppuccin", "Tokyo Night",
         "Solarized Dark", "RGUI", "Amber", "Low Contrast", "Paper"
     };
@@ -76,6 +76,28 @@ public class NewTermuxColorTheme {
         "color13=#ad7fa8\n" +
         "color14=#34e2e2\n" +
         "color15=#eeeeec\n";
+
+    // Default Light — the light counterpart of Default Dark: off-white bg, Tango colors darkened for a light bg
+    private static final String THEME_DEFAULT_LIGHT =
+        "background=#f6f5f4\n" +
+        "foreground=#2e3436\n" +
+        "cursor=#2e3436\n" +
+        "color0=#2e3436\n" +
+        "color1=#cc0000\n" +
+        "color2=#4e9a06\n" +
+        "color3=#a68400\n" +
+        "color4=#3465a4\n" +
+        "color5=#75507b\n" +
+        "color6=#06989a\n" +
+        "color7=#7f8479\n" +
+        "color8=#555753\n" +
+        "color9=#ef2929\n" +
+        "color10=#65a30d\n" +
+        "color11=#c4a000\n" +
+        "color12=#4a7fc0\n" +
+        "color13=#ad7fa8\n" +
+        "color14=#0fa8aa\n" +
+        "color15=#3b4042\n";
 
     // Pure OLED black — zero battery on AMOLED, maximum contrast
     private static final String THEME_OLED_BLACK =
@@ -362,6 +384,8 @@ public class NewTermuxColorTheme {
     /** Returns {bg, fg, toolbar, green, cursor} for drawing a preview card. */
     public static int[] getPreviewColors(String key) {
         switch (key) {
+            case "default_light":    return new int[]{0xFFf6f5f4, 0xFF2e3436, 0xFFe8e7e5, 0xFF4e9a06, 0xFF2e3436};
+            case "paper":            return new int[]{0xFFfaf8f4, 0xFF25252a, 0xFFefece6, 0xFF2c8a45, 0xFF2f6fdb};
             case "oled_black":       return new int[]{0xFF000000, 0xFFFFFFFF, 0xFF111111, 0xFF55FF55, 0xFFFFFFFF};
             case "dracula":          return new int[]{0xFF282a36, 0xFFf8f8f2, 0xFF21222c, 0xFF50fa7b, 0xFFf8f8f2};
             case "nord":             return new int[]{0xFF2e3440, 0xFFd8dee9, 0xFF242930, 0xFFa3be8c, 0xFFd8dee9};
@@ -389,6 +413,7 @@ public class NewTermuxColorTheme {
 
     private static String getThemeContent(String key) {
         switch (key) {
+            case "default_light":    return THEME_DEFAULT_LIGHT;
             case "oled_black":       return THEME_OLED_BLACK;
             case "dracula":          return THEME_DRACULA;
             case "nord":             return THEME_NORD;
