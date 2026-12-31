@@ -18,6 +18,7 @@ object LookSettings {
     const val KEY_SMOOTH = "smooth_lines"
     const val KEY_PANEL = "rounded_panel"
     const val KEY_KEYS = "rounded_keys"
+    const val KEY_KEYS_PADDING = "round_keys_vertical_padding"
     const val KEY_TABS = "tab_chips"
     const val KEY_CARDS = "shell_cards"
     const val KEY_CARDS_DEFAULT = "cards_default"
@@ -65,6 +66,12 @@ object LookSettings {
     @JvmStatic fun smoothLines(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SMOOTH, false)
     @JvmStatic fun roundedPanel(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_PANEL, false)
     @JvmStatic fun roundedKeys(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KEYS, false)
+    /** Highest "Round keys vertical padding", in dp. */
+    const val KEYS_PADDING_MAX = 12
+    /** Default "Round keys vertical padding": 5 dp, the same as the gap beside each key. */
+    const val KEYS_PADDING_DEFAULT = 5
+    /** "Round keys vertical padding": the gap above and below each round key, 0 to [KEYS_PADDING_MAX] dp. Set in the extra keys editor. */
+    @JvmStatic fun keysVerticalPaddingDp(ctx: Context): Int = prefs(ctx).getInt(KEY_KEYS_PADDING, KEYS_PADDING_DEFAULT).coerceIn(0, KEYS_PADDING_MAX)
     @JvmStatic fun tabChips(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_TABS, false)
     @JvmStatic fun shellCards(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_CARDS, false)
     @JvmStatic fun cardsByDefault(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_CARDS_DEFAULT, false)

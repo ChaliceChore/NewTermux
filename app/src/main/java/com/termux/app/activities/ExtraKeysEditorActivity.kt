@@ -218,6 +218,7 @@ class ExtraKeysEditorActivity : AppCompatActivity() {
         try {
             ExtraKeysConfig.save(if (state.usingDefault) null else value, state.style, state.allCaps, state.toolbarHeight)
             LookSettings.setBool(this, LookSettings.KEY_KEYS, state.roundKeys)
+            LookSettings.setInt(this, LookSettings.KEY_KEYS_PADDING, state.keysPadding)
         } catch (e: Exception) {
             Toast.makeText(this, "Could not save: ${e.message}", Toast.LENGTH_LONG).show()
             return
@@ -241,6 +242,8 @@ private class EditorState {
     var toolbarHeight by mutableStateOf(ExtraKeysConfig.TOOLBAR_HEIGHT_DEFAULT)
     /** "Round keys" from [LookSettings], written on Save like the rest. */
     var roundKeys by mutableStateOf(false)
+    /** "Round keys vertical padding" in dp, saved the same way. */
+    var keysPadding by mutableStateOf(LookSettings.KEYS_PADDING_DEFAULT)
     /** True while the layout is the built-in default (no `extra-keys` entry is written). */
     var usingDefault by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
@@ -263,6 +266,7 @@ private class EditorState {
         allCaps = s.allCaps
         toolbarHeight = s.toolbarHeight
         roundKeys = LookSettings.roundedKeys(ctx)
+        keysPadding = LookSettings.keysVerticalPaddingDp(ctx)
         usingDefault = s.usingDefault
         rawText = s.extraKeys
         try {
@@ -284,6 +288,7 @@ private class EditorState {
         b.putBoolean("allCaps", allCaps)
         b.putFloat("toolbarHeight", toolbarHeight)
         b.putBoolean("roundKeys", roundKeys)
+        b.putInt("keysPadding", keysPadding)
         b.putBoolean("usingDefault", usingDefault)
         b.putBoolean("dirty", dirty)
         b.putString("baseline", baseline)
@@ -304,6 +309,7 @@ private class EditorState {
         allCaps = b.getBoolean("allCaps", true)
         toolbarHeight = b.getFloat("toolbarHeight", ExtraKeysConfig.TOOLBAR_HEIGHT_DEFAULT)
         roundKeys = b.getBoolean("roundKeys")
+        keysPadding = b.getInt("keysPadding", LookSettings.KEYS_PADDING_DEFAULT)
         usingDefault = b.getBoolean("usingDefault")
         dirty = b.getBoolean("dirty")
         baseline = b.getString("baseline") ?: ""
@@ -374,6 +380,7 @@ private class EditorState {
         allCaps = true
         toolbarHeight = ExtraKeysConfig.TOOLBAR_HEIGHT_DEFAULT
         roundKeys = false
+        keysPadding = LookSettings.KEYS_PADDING_DEFAULT
     }
 
     // ---------------------------------------------------------------- visual edits
@@ -782,7 +789,7 @@ private fun KeysPreview(state: EditorState) {
                 factory = { ctx -> ExtraKeysView(ctx, null).apply { setExtraKeysViewClient(NoOpExtraKeysClient) } },
                 update = { view ->
                     view.setButtonTextAllCaps(allCaps)
-                    with(density) { view.setModernStyle(round, colors.keyBg, colors.keyPressed, 9.dp.toPx(), 5.dp.roundToPx()) }
+                    with(density) { view.setModernStyle(round, colors.keyBg, colors.keyPressed, 9.dp.toPx(), 5.dp.roundToPx(), state.keysPadding.dp.roundToPx()) }
                     view.reload(info, rowHeightPx)
                 },
             )
@@ -1639,6 +1646,28 @@ private fun OptionsSection(state: EditorState) {
             HelpText("Draws each key as a rounded tile on a colored bar")
         }
         Switch(checked = state.roundKeys, onCheckedChange = { state.roundKeys = it; state.dirty = true }, colors = ntSwitchColors())
+    }
+    if (state.roundKeys) {
+        Column {
+            Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Round keys vertical padding")
+                    HelpText("Space above and below each key. Lower makes the keys taller.")
+                }
+                Text(
+                    "${state.keysPadding} dp",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            Slider(
+                value = state.keysPadding.toFloat(),
+                onValueChange = { state.keysPadding = Math.round(it); state.dirty = true },
+                valueRange = 0f..LookSettings.KEYS_PADDING_MAX.toFloat(),
+                // Whole dp from 0 to the maximum.
+                steps = LookSettings.KEYS_PADDING_MAX - 1,
+            )
+        }
     }
 }
 

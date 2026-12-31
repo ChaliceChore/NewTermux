@@ -442,13 +442,14 @@ exec proot-distro login "${'$'}D" -- env IS_SANDBOX=1 /root/.local/bin/claude
     private fun applyKeys() {
         val ctx = activity
         val on = LookSettings.roundedKeys(ctx)
-        val style = "$on/${colors.keyBg}/${colors.keyPressed}"
+        val rowGap = LookSettings.keysVerticalPaddingDp(ctx)
+        val style = "$on/${colors.keyBg}/${colors.keyPressed}/$rowGap"
         val vp = activity.terminalToolbarViewPager
         vp?.setBackgroundColor(if (on) colors.bar else 0xFF000000.toInt())
         val ekv = activity.extraKeysView ?: return
         if (style != lastKeysStyle) {
             lastKeysStyle = style
-            ekv.setModernStyle(on, colors.keyBg, colors.keyPressed, dp(9f).toFloat(), dp(5f))
+            ekv.setModernStyle(on, colors.keyBg, colors.keyPressed, dp(9f).toFloat(), dp(5f), dp(rowGap.toFloat()))
             activity.termuxTerminalExtraKeys?.let { ekv.reload(it.extraKeysInfo, activity.terminalToolbarDefaultHeight) }
         }
         // After the bar colour above, so the "terminal colors for extra keys" option (Themes & Colors) always has the last word.
